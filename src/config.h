@@ -1,37 +1,36 @@
 #pragma once
 
-#include "cameraunlock/data/position_settings.h"
-#include "cameraunlock/math/smoothing_utils.h"
+#include <string>
+
+#include "cameraunlock/config/config_owner.h"
+#include "cameraunlock/config/config_table.h"
+#include "cameraunlock/config/defaults_file.h"
+#include "cameraunlock/config/head_tracking_config.h"
+#include "cameraunlock/config/legacy_import.h"
 
 namespace AmnesiaHT {
 
-struct Config {
-    int   udpPort = 4242;
+constexpr const char* kConfigFileName = "CameraUnlock.ini";
+// The file every build before the canonical format read, beside kConfigFileName. Imported once
+// while kConfigFileName is absent, and never written.
+constexpr const char* kLegacyConfigFileName = "HeadTracking.ini";
+// The game's name as cameraunlock-core's data/games.json spells it.
+constexpr const char* kConfigDisplayName = "Amnesia: The Dark Descent";
 
-    float yawSens = 1.0f, pitchSens = 1.0f, rollSens = 1.0f;
-    bool  invertYaw = false, invertPitch = false, invertRoll = false;
-    // Smoothing is picked per connection from the packet source address: a
-    // tracker on this machine (loopback) uses localSmoothing, a remote network
-    // device uses remoteSmoothing. Both cover rotation and position.
-    float localSmoothing = static_cast<float>(cameraunlock::math::kDefaultLocalSmoothing);
-    float remoteSmoothing = static_cast<float>(cameraunlock::math::kDefaultRemoteSmoothing);
+// The game keeps no settings of its own beyond core's.
+using Config = cameraunlock::HeadTrackingConfig;
 
-    bool  positionEnabled = true;
-    float posSensX = 1.0f, posSensY = 1.0f, posSensZ = 1.0f;
-    float limitX     = cameraunlock::PositionSettings{}.limit_x;
-    float limitY     = cameraunlock::PositionSettings{}.limit_y;
-    float limitZ     = cameraunlock::PositionSettings{}.limit_z;
-    float limitZBack = cameraunlock::PositionSettings{}.limit_z_back;
-    bool  invertPosX = false, invertPosY = false, invertPosZ = false;
+// The rows of CameraUnlock.ini. Only the tracking mode pair is Writable: the mode hotkey saves the
+// player's choice, and End changes the session only.
+cameraunlock::config::ConfigTable<Config> MakeConfigTable();
 
-    int   toggleKey       = 0x23;  // End
-    int   trackingModeKey = 0x21;  // Page Up
+// HeadTracking.ini as the dev build read it (legacy_config/), mapped into Config.
+cameraunlock::config::LegacyImport<Config> MakeLegacyImport();
 
-    bool  autoEnable = true;
-
-    // Loads from an INI file. Returns false if the file does not exist (caller
-    // then keeps these defaults).
-    bool Load(const char* path);
-};
+// The owner's options for the files in `folder` (with its trailing separator): the settings in
+// CameraUnlock.ini, imported once from HeadTracking.ini. The mod passes DefaultsFile::PerUser()
+// and a test a scratch file.
+cameraunlock::config::ConfigOwnerOptions<Config> MakeConfigOwnerOptions(const std::wstring& folder,
+                                                                        cameraunlock::config::DefaultsFile defaults);
 
 }  // namespace AmnesiaHT

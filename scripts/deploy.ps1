@@ -1,4 +1,4 @@
-# Deploy Amnesia Head Tracking (.asi + ini) next to Amnesia.exe.
+# Deploy Amnesia Head Tracking (.asi) next to Amnesia.exe. The mod creates CameraUnlock.ini itself.
 # Usage: scripts/deploy.ps1 [Debug|Release]
 
 param(
@@ -26,15 +26,10 @@ Write-Host "Game found at: $gamePath" -ForegroundColor Green
 $exeDir = Split-Path -Parent (Join-Path $gamePath $config.Executable)
 
 $asiSource = Join-Path $projectRoot "bin\$Configuration\AmnesiaHeadTracking.asi"
-$iniSource = Join-Path $projectRoot "config\HeadTracking.ini"
 
 if (-not (Test-Path $asiSource)) {
     Write-Host "ERROR: AmnesiaHeadTracking.asi not found at $asiSource" -ForegroundColor Red
     Write-Host "Run 'pixi run build-release' first." -ForegroundColor Yellow
-    exit 1
-}
-if (-not (Test-Path $iniSource)) {
-    Write-Host "ERROR: HeadTracking.ini not found at $iniSource" -ForegroundColor Red
     exit 1
 }
 
@@ -54,15 +49,6 @@ if (-not (Test-Path $loaderDest)) {
 
 Copy-Item $asiSource -Destination (Join-Path $exeDir "AmnesiaHeadTracking.asi") -Force
 Write-Host "Copied AmnesiaHeadTracking.asi -> $exeDir" -ForegroundColor Green
-
-# Don't clobber an existing user config on redeploy.
-$iniDest = Join-Path $exeDir "HeadTracking.ini"
-if (-not (Test-Path $iniDest)) {
-    Copy-Item $iniSource -Destination $iniDest -Force
-    Write-Host "Copied HeadTracking.ini -> $exeDir" -ForegroundColor Green
-} else {
-    Write-Host "HeadTracking.ini already present (left as-is)" -ForegroundColor Gray
-}
 
 Write-Host ""
 Write-Host "Deployment successful. Launch Amnesia to use head tracking." -ForegroundColor Green

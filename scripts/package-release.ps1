@@ -34,9 +34,6 @@ Write-Host ""
 $asiPath = Join-Path $projectDir "bin\Release\AmnesiaHeadTracking.asi"
 if (-not (Test-Path $asiPath)) { throw "Build output not found: $asiPath (run 'pixi run build-release')" }
 
-$iniPath = Join-Path $projectDir "config\HeadTracking.ini"
-if (-not (Test-Path $iniPath)) { throw "Config not found: $iniPath" }
-
 $vendorAsiDir = Join-Path $projectDir "vendor\ultimate-asi-loader"
 $vendorAsiDll = Join-Path $vendorAsiDir "dinput8.dll"
 if (-not (Test-Path $vendorAsiDll)) { throw "Bundled ASI loader missing: $vendorAsiDll (run 'pixi run update-deps')" }
@@ -71,9 +68,6 @@ foreach ($s in @("install.cmd", "uninstall.cmd")) {
 # Stamp the launcher manifest with the real release version and place it at the
 # installer ZIP root. The launcher deploys natively from this file; install.cmd
 # ships alongside for standalone installs and for removing an older script install.
-# loader.seed carries a base64 copy of config/HeadTracking.ini, so drift between
-# the two fails the build here rather than shipping stale defaults.
-Assert-ManifestSeedsMatchShipped -ManifestPath $manifestPath -ProjectRoot $projectDir
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
 $manifest.mod_info.version = $version
 $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $ghStaging "launcher-manifest.json") -Encoding utf8
@@ -83,8 +77,6 @@ $pluginsDir = Join-Path $ghStaging "plugins"
 New-Item -ItemType Directory -Path $pluginsDir -Force | Out-Null
 Copy-Item $asiPath -Destination $pluginsDir -Force
 Write-Host "  plugins/AmnesiaHeadTracking.asi" -ForegroundColor Green
-Copy-Item $iniPath -Destination $pluginsDir -Force
-Write-Host "  plugins/HeadTracking.ini" -ForegroundColor Green
 
 $ghVendorDir = Join-Path $ghStaging "vendor\ultimate-asi-loader"
 New-Item -ItemType Directory -Path $ghVendorDir -Force | Out-Null
@@ -127,8 +119,6 @@ New-Item -ItemType Directory -Path $nexusStaging -Force | Out-Null
 
 Copy-Item $asiPath -Destination $nexusStaging -Force
 Write-Host "  AmnesiaHeadTracking.asi" -ForegroundColor Green
-Copy-Item $iniPath -Destination $nexusStaging -Force
-Write-Host "  HeadTracking.ini" -ForegroundColor Green
 # Ship the loader pre-named as wininet.dll so Nexus users (no install.cmd) get it loaded.
 Copy-Item $vendorAsiDll -Destination (Join-Path $nexusStaging "wininet.dll") -Force
 Write-Host "  wininet.dll (Ultimate ASI Loader, x86, MIT)" -ForegroundColor Green

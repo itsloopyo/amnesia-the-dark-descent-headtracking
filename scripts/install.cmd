@@ -8,8 +8,8 @@
 set "GAME_ID=amnesia-the-dark-descent"
 set "MOD_DISPLAY_NAME=Amnesia Head Tracking"
 set "MOD_DLLS=AmnesiaHeadTracking.asi"
-:: Copied only when absent, so reinstalling keeps the settings the user tuned.
-set "MOD_SEED_FILES=HeadTracking.ini"
+:: The mod creates CameraUnlock.ini at first launch, so the install copies no config.
+set "MOD_SEED_FILES="
 set "MOD_INTERNAL_NAME=AmnesiaHeadTracking"
 set "MOD_VERSION=0.0.0"
 set "STATE_FILE=.headtracking-state.json"

@@ -52,8 +52,9 @@ the game folder, next to `Amnesia.exe`. It contains three files:
   slot the loader goes into. If another mod already installed a loader under
   that name, keep the one you have.
 - `AmnesiaHeadTracking.asi` - the mod.
-- `HeadTracking.ini` - the config file. The mod writes one with defaults if it
-  is missing.
+
+The mod creates its settings file, `CameraUnlock.ini`, next to `Amnesia.exe`
+the first time it starts.
 
 ## Setting Up OpenTrack
 
@@ -120,60 +121,99 @@ mod reads the source address and not the machine.
 
 The two columns are the same actions bound twice. Use whichever your keyboard
 has: the nav-cluster keys, or the chords on a tenkeyless or laptop layout
-without them.
+without them. Both are entries in the `ToggleKey` and `CycleTrackingModeKey`
+lists in `CameraUnlock.ini`, so either can be rebound there.
+
+The tracking mode you pick is saved to `CameraUnlock.ini` and comes back at the
+next start. Toggling tracking with `End` lasts for the session only: the mod
+starts with tracking on or off as `EnableOnStartup` says.
 
 ## Configuration
 
-`HeadTracking.ini` sits next to `Amnesia.exe`. Delete it to reset to defaults.
+Apart from creating `CameraUnlock.ini` at startup when there is none, the mod writes to it only when a hotkey changes the tracking mode. Edit it with the game closed.
+
+<!-- cameraunlock:config -->
+The mod reads its settings from `CameraUnlock.ini` in the game folder, and creates the file when it starts and finds none. Edit it with any text editor.
+
+A setting set to `default` takes its value from `Defaults.ini`, which every head tracking mod that keeps its settings in `CameraUnlock.ini` reads. Head tracking mods that keep their settings in another file do not read it. Writing a value in place of `default` changes that setting for this game only. When the mod saves a setting that a hotkey changed in game, it writes the new value in place of `default`, so that setting no longer follows `Defaults.ini` in this game until you set it to `default` again.
+
+`Defaults.ini` is `%AppData%\CameraUnlock\Defaults.ini` on Windows; `$XDG_CONFIG_HOME/CameraUnlock/Defaults.ini` on Linux, or `~/.config/CameraUnlock/Defaults.ini` where `XDG_CONFIG_HOME` is not set, under Wine and Proton too; and `~/Library/Application Support/CameraUnlock/Defaults.ini` on macOS. The mod's log, where it writes one, names the file it read.
+
+When the mod starts and finds no `Defaults.ini`, it creates one holding the built-in values, unless Windows runs the game as a packaged app. The mod never changes `Defaults.ini` after that. Edit it with any text editor.
+
+The built-in value of each setting set to `default` below:
+
+- `UdpPort=4242`
+- `EnableOnStartup=true`
+- `RotationEnabled=true`
+- `LocalSmoothing=0.0`
+- `RemoteSmoothing=0.15`
+- `PositionEnabled=true`
+- `PositionLimitX=0.3`
+- `PositionLimitY=0.2`
+- `PositionLimitYDown=0.2`
+- `PositionLimitZ=0.4`
+- `PositionLimitZBack=0.1`
+- `ToggleKey=End, Ctrl+Shift+Y`
+- `CycleTrackingModeKey=PageUp, Ctrl+Shift+G`
+
+With every setting at its default, the file reads:
 
 ```ini
+; Amnesia: The Dark Descent head tracking settings.
+; Comments start with ; and go on their own line. Text after a value is part of the value.
+; Hotkeys are key names such as End, PageUp or Ctrl+Shift+Y. Separate several with commas; leave empty for none.
+; A setting set to default takes its value from Defaults.ini, which every head tracking mod
+; that keeps its settings in CameraUnlock.ini reads: %AppData%\CameraUnlock\Defaults.ini on
+; Windows, $XDG_CONFIG_HOME/CameraUnlock/Defaults.ini (normally ~/.config/CameraUnlock) on
+; Linux, under Wine and Proton too, and ~/Library/Application Support/CameraUnlock/Defaults.ini
+; on macOS. The log names the file it read. Write a value instead of default to change that
+; setting for this game only.
+
+[CameraUnlock]
+; Written by the mod. Leave this section in place.
+ConfigFormat=1
+
 [Network]
-; UDP port for OpenTrack data (default: 4242)
-UDPPort=4242
-
-[Sensitivity]
-; Rotation sensitivity multipliers (1.0 = 1:1)
-YawMultiplier=1.0
-PitchMultiplier=1.0
-RollMultiplier=1.0
-; Smoothing is chosen per connection and covers rotation and position.
-; LocalSmoothing applies when the tracker runs on this machine (loopback).
-; 0.0 = no smoothing, 1.0 = heavy.
-LocalSmoothing=0.0
-; RemoteSmoothing applies when the tracker is a remote device on the network.
-RemoteSmoothing=0.15
-
-[Position]
-; Enable/disable position tracking (6DOF)
-Enabled=true
-; Position tracking sensitivity (0.1-5.0, higher = more movement)
-SensitivityX=1.0
-SensitivityY=1.0
-SensitivityZ=1.0
-; Position limits in meters (how far the camera can move)
-LimitX=0.30
-LimitY=0.20
-LimitZ=0.40
-; Backward lean limit (prevents the camera clipping behind the player)
-LimitZBack=0.10
-; Invert position axes, for a tracker whose axis runs the other way.
-InvertX=false
-InvertY=false
-; InvertZ is for a tracker that sends depth backwards, not for a lean that
-; feels reversed. It is applied before the LimitZ / LimitZBack clamp, so
-; turning it on also swaps the travel budgets to 0.10m forward and 0.40m back.
-InvertZ=false
-
-[Hotkeys]
-; Virtual key codes (hex). Every action also has a Ctrl+Shift+<letter>
-; chord fallback (see Controls above): Toggle=Y, Position=G.
-ToggleKey=0x23       ; End      - Enable/disable head tracking
-TrackingModeKey=0x21 ; Page Up  - Cycle tracking mode (6DOF / rotation / position)
+; UDP port the mod receives tracker data on (OpenTrack protocol).
+UdpPort=default
 
 [General]
-; Auto-enable tracking on game start
-AutoEnable=true
+; true: head tracking is on when the game starts. ToggleKey turns it on and off.
+EnableOnStartup=default
+; true: turning your head turns the view.
+; Tracking mode at startup, with PositionEnabled. The mode hotkey changes both.
+RotationEnabled=default
+
+[Smoothing]
+; Smoothing when the tracker runs on this PC. 0 is the least, 1 the most.
+LocalSmoothing=default
+; Smoothing when the tracker is another device on the network, such as a phone.
+; 0 is the least, 1 the most.
+RemoteSmoothing=default
+
+[Position]
+; true: moving your head moves the view.
+; Tracking mode at startup, with RotationEnabled. The mode hotkey changes both.
+PositionEnabled=default
+; How far, in metres, leaning left or right can move the view.
+PositionLimitX=default
+; How far, in metres, raising your head can move the view.
+PositionLimitY=default
+; How far, in metres, lowering your head can move the view.
+PositionLimitYDown=default
+; How far, in metres, leaning forward can move the view.
+PositionLimitZ=default
+; How far, in metres, leaning back can move the view.
+PositionLimitZBack=default
+
+[Hotkeys]
+; Turns head tracking on and off.
+ToggleKey=default
+; Changes the tracking mode: rotation and position, rotation only, position only.
+CycleTrackingModeKey=default
 ```
+<!-- /cameraunlock:config -->
 
 ## Troubleshooting
 
@@ -199,29 +239,26 @@ AutoEnable=true
 
 **Jittery or unstable tracking**
 
-- Raise `RemoteSmoothing` for a phone or another device on the network, or
-  `LocalSmoothing` for a tracker running on this PC.
+- Raise `RemoteSmoothing` in `CameraUnlock.ini` for a phone or another device
+  on the network, or `LocalSmoothing` for a tracker running on this PC.
 - A raw phone feed sent direct will jitter. Route it through OpenTrack so its
   filters and curves clean it up first.
 - For a webcam, add light. The neuralnet tracker gets noisy in a dim room.
 
 **Wrong rotation axis**
 
-- Correct the axis in your tracker rather than here. OpenTrack's **Mapping**
-  page inverts any axis, and doing it there keeps one profile behaving the same
-  way across every game.
-- `InvertX`, `InvertY` and `InvertZ` in the config cover head position only, for
-  a tracker whose lean or depth axis runs backwards.
+- Correct the axis in your tracker. OpenTrack's **Mapping** page inverts any
+  axis, and the mod has no inversion or sensitivity settings of its own.
 
 ## Updating
 
-Download the new release and run `install.cmd` again. Your config is preserved.
+Download the new release and run `install.cmd` again. `CameraUnlock.ini` is kept.
 
 ## Uninstalling
 
-Run `uninstall.cmd`. This removes the mod files. The ASI loader is removed only
-if this mod's installer put it there. Use `uninstall.cmd /force` to remove it
-anyway.
+Run `uninstall.cmd`. This removes the mod files and leaves `CameraUnlock.ini`
+in place. The ASI loader is removed only if this mod's installer put it there.
+Use `uninstall.cmd /force` to remove it anyway.
 
 ## Building from Source
 

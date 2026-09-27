@@ -6,6 +6,18 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- Settings move to `CameraUnlock.ini`, next to `Amnesia.exe`. Earlier versions of the mod kept these settings in `HeadTracking.ini`, in the same folder. The first time this version starts and finds no `CameraUnlock.ini`, it reads your settings from `HeadTracking.ini` and writes them into `CameraUnlock.ini`. It never changes `HeadTracking.ini`, and does not read it again while `CameraUnlock.ini` exists.
+- A setting that the defaults the README shows set to `default` is written as `default` when you never changed it from the default earlier versions used, because `HeadTracking.ini` does not hold it or holds that default. It then follows `Defaults.ini`, so it takes the value `Defaults.ini` gives it, or the built-in value where `Defaults.ini` gives none, which can differ from the default earlier versions used. A setting you changed is written with the value imported for it, or as `default` where that value equals its default at that start.
+- `RotationEnabled` and `PositionEnabled` are one setting here, the tracking mode, so both are written as `default` or neither is.
+- Comments, and keys the mod never read, are not carried over. Nor are these, where your old file had them:
+  - A sensitivity, scale, deadzone, response curve or axis inversion you changed from its default. Set these in your tracker instead.
+  - A hotkey set to Ctrl, Shift or Alt on its own. That key goes down before the key of any chord made with it, so the hotkey is left unbound, and it keeps its Ctrl+Shift chord where it has one.
+- A position limit that `HeadTracking.ini` held as `nan` or `inf` is imported as its default. A `UDPPort` outside 1 to 65535, or a position limit below 0 or above 10, has no place in `CameraUnlock.ini`: the mod then leaves `HeadTracking.ini` unimported, runs on it as earlier versions did, saves nothing, and names the value in `HeadTracking.log`.
+- An older version of the mod reads `HeadTracking.ini` and never reads `CameraUnlock.ini`, so a setting you change after updating is not in `HeadTracking.ini`.
+- Deleting only `CameraUnlock.ini` makes the next start read `HeadTracking.ini` again. To go back to the defaults, replace everything in `CameraUnlock.ini` with the defaults the README shows. Every setting they set to `default` then follows `Defaults.ini`.
+- Hotkeys are written as key names, and each hotkey lists every key that triggers it, the Ctrl+Shift chord included: `ToggleKey=End, Ctrl+Shift+Y`.
+- The tracking mode the mode hotkey picks is saved to `CameraUnlock.ini` and comes back at the next start. `End` still changes the current session only.
+- The installer, the Nexus ZIP and Lopari no longer ship a config file. The mod creates `CameraUnlock.ini` when it starts, and `uninstall.cmd` leaves `CameraUnlock.ini` and `HeadTracking.ini` in place.
 - Strip the third-party DLLs Ultimate ASI Loader carries as resources out of the vendored copy. The upstream 32-bit build embeds `binkw32.dll` (RAD Game Tools' Bink and Smacker 1.994i, proprietary middleware licensed per title), `wndmode.dll` (DirectX Windower Embedded, (C) 2008 VEG and (C) 2004 menopem, no licence) and `vorbisfile.dll` (Xiph.Org, BSD-3-Clause) so that a user who renames the loader over one of those libraries still gets the original exports. Both release ZIPs ship that binary, so both were redistributing all three. `scripts/strip-loader-payload.ps1` now zeroes them, `pixi run update-deps` runs it on every refresh, and `pixi run package` refuses to build a ZIP from a loader that still has them. Only the `.rsrc` section changes: the loader's code, imports, relocations and appended PDB are byte-identical to upstream, and nothing in this mod could reach the stripped resources anyway
 - Correct `THIRD-PARTY-NOTICES.md`: it pinned cameraunlock-core at a commit the submodule no longer points at, said the vendored loader was taken from upstream untouched, and claimed in one section that no byte patterns from the game were stored here and derived by independent analysis, while another section correctly said six machine-code signatures are and that Frictional Games' GPLv3 source release was the reference for the offsets
 
@@ -21,6 +33,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- A setting set to `default` in `CameraUnlock.ini` takes its value from `Defaults.ini`, which every head tracking mod that keeps its settings in `CameraUnlock.ini` reads. Head tracking mods that keep their settings in another file do not read it, and neither do earlier versions of this mod. Writing a value in place of `default` changes that setting for this game only. When the mod saves a setting that a hotkey changed in game, it writes the new value in place of `default`, so that setting no longer follows `Defaults.ini` in this game until you set it to `default` again.
+- `Defaults.ini` is `%AppData%\CameraUnlock\Defaults.ini` on Windows; `$XDG_CONFIG_HOME/CameraUnlock/Defaults.ini` on Linux, or `~/.config/CameraUnlock/Defaults.ini` where `XDG_CONFIG_HOME` is not set, under Wine and Proton too; and `~/Library/Application Support/CameraUnlock/Defaults.ini` on macOS. The mod's log, where it writes one, names the file it read.
+- When the mod starts and finds no `Defaults.ini`, it creates one holding the built-in values, unless Windows runs the game as a packaged app. The mod never changes `Defaults.ini` after that.
 - Centre the game window on its monitor's work area at startup. In windowed mode HPL2 leaves the position to SDL, and across launches it came up both centred on the display and with the title bar 26 px above the top of the screen, where the window cannot be dragged back down. A window that already fills the work area, so borderless or fullscreen, is left where it is
 - Move the crosshair onto the point the interaction ray lands on. Amnesia draws its crosshair at a fixed screen centre, and it is the interaction marker - its shape follows what the ray is on and pressing use acts on that - so once the head turns or leans away from the aim, screen centre stops marking it. The crosshair is now projected through the same basis the camera hook wrote into the view matrix, at the live depth of the game's own `cLuxMapHelper::GetClosestEntity` cast: no fixed convergence distance, no smoothing, no stale depth. With nothing hit, or with a player state that is not casting, the clean aim direction is projected instead; when the head turns past the aim entirely the crosshair is hidden rather than clamped to a screen edge
 - Ship the full licence text of every bundled component in both release ZIPs. The Nexus ZIP previously shipped `wininet.dll` (Ultimate ASI Loader, MIT) and an `.asi` with MinHook and the Hacker Disassembler Engine (both BSD-2-Clause) compiled in, carrying no notice at all, which those licences require of a binary distribution
@@ -30,3 +45,8 @@ All notable changes to this project are documented here.
 - Log a one-shot line the first time the `GetViewMatrix` hook runs and a one-shot line the first time tracker data arrives, so `HeadTracking.log` alone distinguishes a hook that never fired from a tracker that never sent
 
 - Initial scaffold from cameraunlock-core templates (C++ ASI mod, x86 / HPL2).
+
+### Removed
+
+- The sensitivity, scale, deadzone, response curve and axis inversion settings. Set these in your tracker app instead.
+- With these settings at their shipped defaults the camera moves as it did before.

@@ -7,7 +7,10 @@
 #include <windows.h>
 
 #include <cmath>
+#include <functional>
+#include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "mod.h"
 #include "aim_projection.h"
@@ -18,10 +21,10 @@
 #include "hpl_math.h"
 
 #include "cameraunlock/logging/file_log.h"
-#include "cameraunlock/input/chord_hotkeys.h"
-#include "cameraunlock/data/tracking_pose.h"
-#include "cameraunlock/data/position_settings.h"
+#include "cameraunlock/input/key_binding_registration.h"
+#include "cameraunlock/input/key_bindings.h"
 #include "cameraunlock/math/smoothing_utils.h"
+#include "cameraunlock/tracking/tracking_mode.h"
 
 namespace AmnesiaHT {
 
@@ -33,13 +36,16 @@ static uint64_t NowMicros() {
     return static_cast<uint64_t>(now.QuadPart * 1000000 / freq.QuadPart);
 }
 
-static std::string ExeDirFile(const char* name) {
-    char path[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string p(path);
-    size_t slash = p.find_last_of("\\/");
-    std::string dir = (slash == std::string::npos) ? "." : p.substr(0, slash);
-    return dir + "\\" + name;
+// The folder the game's executable runs from, with its trailing separator: where HeadTracking.ini
+// has always been, and where CameraUnlock.ini goes. Empty when Windows reports no path.
+static std::wstring GameFolder() {
+    std::wstring path(32768, L'\0');
+    const DWORD len = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (len == 0 || len >= path.size()) return {};
+    path.resize(len);
+    const size_t slash = path.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return {};
+    return path.substr(0, slash + 1);
 }
 
 Mod& Mod::Instance() {
@@ -47,47 +53,39 @@ Mod& Mod::Instance() {
     return instance;
 }
 
-void Mod::LoadConfig() {
-    std::string path = ExeDirFile("HeadTracking.ini");
-    if (m_config.Load(path.c_str())) {
-        cameraunlock::logging::Line("Config loaded from %s", path.c_str());
-    } else {
-        cameraunlock::logging::Line("No config at %s - using defaults.", path.c_str());
+bool Mod::LoadConfig() {
+    const std::wstring folder = GameFolder();
+    if (folder.empty()) {
+        cameraunlock::logging::Line(
+            "Windows reported no path for the game's executable, so there is no folder to read "
+            "CameraUnlock.ini from; head tracking does not start.");
+        return false;
     }
+    cameraunlock::config::ConfigOwnerOptions<Config> options =
+        MakeConfigOwnerOptions(folder, cameraunlock::config::DefaultsFile::PerUser());
+    // The mod has no overlay, so the player's one-line messages (an import that did not run,
+    // Defaults.ini that cannot be read, a save that failed) go to the log, the only place they can
+    // be seen.
+    options.status_sink = [](const std::string& message) {
+        cameraunlock::logging::Line("config: %s", message.c_str());
+    };
+    m_owner.emplace(std::move(options));
+    const cameraunlock::config::ConfigLoadResult<Config> loaded = m_owner->Load();
+    for (const std::string& line : loaded.log) cameraunlock::logging::Line("config: %s", line.c_str());
+    cameraunlock::logging::Line("config: %s: %s", kConfigFileName,
+                                cameraunlock::config::ConfigLoadStatusName(loaded.status));
+    m_config = loaded.config;
+    return true;
 }
 
 bool Mod::Initialize() {
     if (m_initialized.load()) return true;
     cameraunlock::logging::Line("Initializing mod...");
 
-    LoadConfig();
+    if (!LoadConfig()) return false;
 
-    // Rotation pipeline.
-    cameraunlock::SensitivitySettings sens;
-    sens.yaw = m_config.yawSens;   sens.invert_yaw = m_config.invertYaw;
-    sens.pitch = m_config.pitchSens; sens.invert_pitch = m_config.invertPitch;
-    sens.roll = m_config.rollSens;  sens.invert_roll = m_config.invertRoll;
-    m_session.GetProcessor().SetSensitivity(sens);
-
-    // Position pipeline. Position takes the same connection-selected smoothing
-    // as rotation, so there is no separate position smoothing setting.
-    cameraunlock::PositionSettings pos;
-    pos.sensitivity_x = m_config.posSensX;
-    pos.sensitivity_y = m_config.posSensY;
-    pos.sensitivity_z = m_config.posSensZ;
-    pos.limit_x      = m_config.limitX;
-    // The clamp is [-limit_y_down, +limit_y] and limit_y_down carries its own
-    // default, so mirror the one configured vertical limit the way
-    // PositionSettings::Symmetric does. Left unset, raising LimitY widened the
-    // upward budget only and downward travel stayed pinned at 0.20m.
-    pos.limit_y      = m_config.limitY;
-    pos.limit_y_down = m_config.limitY;
-    pos.limit_z      = m_config.limitZ;
-    pos.limit_z_back = m_config.limitZBack;
-    pos.invert_x = m_config.invertPosX;
-    pos.invert_y = m_config.invertPosY;
-    pos.invert_z = m_config.invertPosZ;
-    m_session.GetPositionProcessor().SetSettings(pos);
+    // The pose arrives unshaped: the processors keep their identity sensitivity and no inversion.
+    m_session.GetPositionProcessor().SetSettings(m_config.position);
 
     // After SetSettings, which would otherwise reset what the user configured.
     // Both values go to rotation and position; the session picks one per
@@ -95,11 +93,11 @@ bool Mod::Initialize() {
     static_assert(cameraunlock::HeadTrackingSession<cameraunlock::UdpReceiver>::kHasRemoteConnection,
                   "receiver must classify connection locality, or smoothing "
                   "silently stays on the local parameter forever");
-    m_session.SetLocalSmoothing(m_config.localSmoothing);
-    m_session.SetRemoteSmoothing(m_config.remoteSmoothing);
-    if (!m_config.positionEnabled) {
-        m_session.SetMode(cameraunlock::TrackingMode::RotationOnly);
-    }
+    m_session.SetLocalSmoothing(m_config.local_smoothing);
+    m_session.SetRemoteSmoothing(m_config.remote_smoothing);
+    // The table reads a pair that names no mode as its defaults, so the pair always decodes.
+    m_session.SetMode(
+        cameraunlock::DecodeTrackingMode(m_config.rotation_enabled, m_config.position_enabled).value());
 
     // Camera hook. The game-state anchor goes with it rather than being
     // optional: without it the mod cannot tell gameplay from a menu, and would
@@ -119,34 +117,40 @@ bool Mod::Initialize() {
 
     // UDP receiver.
     m_receiver.SetLog([](const std::string& s) { cameraunlock::logging::Line("UDP: %s", s.c_str()); });
-    if (!m_receiver.Start(static_cast<uint16_t>(m_config.udpPort))) {
-        cameraunlock::logging::Line("UDP receiver retrying on port %d...", m_config.udpPort);
+    const uint16_t port = static_cast<uint16_t>(m_config.udp_port);
+    if (!m_receiver.Start(port)) {
+        cameraunlock::logging::Line("UDP receiver retrying on port %u...", port);
     } else {
-        cameraunlock::logging::Line("UDP receiver listening on port %d.", m_config.udpPort);
+        cameraunlock::logging::Line("UDP receiver listening on port %u.", port);
     }
 
     RegisterHotkeys();
 
-    m_enabled.store(m_config.autoEnable && m_cameraHooked.load());
+    m_enabled.store(m_config.enable_on_startup && m_cameraHooked.load());
     m_initialized.store(true);
     cameraunlock::logging::Line("Mod initialized (tracking %s).", m_enabled.load() ? "ON" : "OFF");
     return true;
 }
 
+// The table read every list through the hotkey codec, so a list that does not parse here is a
+// bug, not a player's typo.
+static void RegisterList(cameraunlock::input::HotkeyPoller& poller, const std::string& list, const char* key,
+                         std::function<void()> action) {
+    const cameraunlock::input::KeyBindingsParseResult parsed = cameraunlock::input::ParseKeyBindings(list);
+    if (!parsed.ok()) {
+        throw std::logic_error(std::string("[Hotkeys] ") + key + "=" + list + " does not parse: " + parsed.error);
+    }
+    cameraunlock::input::RegisterKeyBindings(poller, parsed.bindings, std::move(action));
+}
+
 void Mod::RegisterHotkeys() {
-    using cameraunlock::input::NavGuarded;
-    using cameraunlock::input::ChordGuarded;
-
-    // Nav-cluster keys (suppressed while the chord modifier is held).
-    m_hotkeys.AddHotkey(m_config.toggleKey,       NavGuarded([] { Instance().Toggle(); }));
-    m_hotkeys.AddHotkey(m_config.trackingModeKey, NavGuarded([] { Instance().CycleMode(); }));
-
-    // Ctrl+Shift chord fallbacks (Y / G cluster).
-    m_hotkeys.AddHotkey('Y', ChordGuarded([] { Instance().Toggle(); }));
-    m_hotkeys.AddHotkey('G', ChordGuarded([] { Instance().CycleMode(); }));
+    RegisterList(m_hotkeys, m_config.toggle_key_name, "ToggleKey", [] { Instance().Toggle(); });
+    RegisterList(m_hotkeys, m_config.cycle_tracking_mode_key_name, "CycleTrackingModeKey",
+                 [] { Instance().CycleMode(); });
 
     m_hotkeys.Start(16);
-    cameraunlock::logging::Line("Hotkeys: End=Toggle PageUp=CycleMode (+ Ctrl+Shift+Y/G).");
+    cameraunlock::logging::Line("Hotkeys: toggle=[%s] cycle mode=[%s].", m_config.toggle_key_name.c_str(),
+                                m_config.cycle_tracking_mode_key_name.c_str());
 }
 
 void Mod::Shutdown() {
@@ -171,6 +175,17 @@ void Mod::CycleMode() {
                       : mode == cameraunlock::TrackingMode::RotationOnly ? "Rotation only"
                       : "Position only";
     cameraunlock::logging::Line("Tracking mode: %s", label);
+
+    const cameraunlock::TrackingModeChannels channels = cameraunlock::EncodeTrackingMode(mode);
+    const cameraunlock::config::ConfigSaveResult saved = m_owner->Save([channels](Config& c) {
+        c.rotation_enabled = channels.rotation_enabled;
+        c.position_enabled = channels.position_enabled;
+    });
+    for (const std::string& line : saved.log) cameraunlock::logging::Line("config: %s", line.c_str());
+    if (saved.status != cameraunlock::config::ConfigSaveStatus::Saved) {
+        cameraunlock::logging::Line("config: tracking mode not saved (%s)",
+                                    cameraunlock::config::ConfigSaveStatusName(saved.status));
+    }
 }
 
 void Mod::LogConnectionLocality() {
@@ -180,7 +195,7 @@ void Mod::LogConnectionLocality() {
     m_remoteConnectionKnown = true;
 
     const double effective = cameraunlock::math::GetEffectiveSmoothing(
-        m_config.localSmoothing, m_config.remoteSmoothing, isRemote);
+        m_config.local_smoothing, m_config.remote_smoothing, isRemote);
     cameraunlock::logging::Line("Tracker connection is %s; smoothing=%.2f",
                                 isRemote ? "remote" : "local", effective);
 }

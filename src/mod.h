@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 
 #include "config.h"
 #include "hpl_math.h"
@@ -54,7 +55,8 @@ private:
     Mod() : m_session(m_receiver) {}
     ~Mod() = default;
 
-    void LoadConfig();
+    // False when there is no folder to read CameraUnlock.ini from.
+    bool LoadConfig();
     void RegisterHotkeys();
     // Reports which of the two smoothing parameters the session is now using,
     // which follows the receiver's source-address classification.
@@ -63,6 +65,7 @@ private:
     // GetViewMatrix calls per frame for extra viewports).
     void ComputeFrame();
 
+    std::optional<cameraunlock::config::ConfigOwner<Config>> m_owner;
     Config m_config;
     cameraunlock::UdpReceiver m_receiver;
     cameraunlock::HeadTrackingSession<cameraunlock::UdpReceiver> m_session;

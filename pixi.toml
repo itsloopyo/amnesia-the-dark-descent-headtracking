@@ -40,9 +40,18 @@ update-deps = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/update-d
 # the task exists for a loader copied in by hand.
 strip-loader = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/strip-loader-payload.ps1 -Path vendor/ultimate-asi-loader/dinput8.dll" }
 
-# The config differential test, in its own tree (build-tests/).
+# The config differential test and the config tests, in their own tree (build-tests/).
 test = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1" }
 build-tests = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -BuildOnly" }
+
+# Rewrite config/HeadTracking.ini, the committed copy of the CameraUnlock.ini the mod creates at
+# first launch, from the config table after a change to a row, a comment or a default, then
+# rewrite the per_game of launcher-manifest.json's config descriptor from it.
+render-config = { cmd = "build-tests/Debug/config_tests.exe --render-config config/HeadTracking.ini && node cameraunlock-core/scripts/encode-seed.mjs", depends-on = ["build-tests"] }
+
+# Checks the newest installer and Nexus ZIPs in release/ against core's manifest and config
+# rules. Run it after package.
+validate-manifest = { cmd = "node cameraunlock-core/scripts/validate-manifest.mjs" }
 
 # Package release ZIPs
 package = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1", depends-on = ["build-release", "test"] }
