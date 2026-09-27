@@ -25,7 +25,7 @@ build = { cmd = "cmake --build build --config Debug", depends-on = ["setup"] }
 # Build release
 build-release = { cmd = "cmake --build build --config Release", depends-on = ["setup"] }
 
-# Build and deploy the .asi + ini next to Amnesia.exe (release)
+# Build and deploy the .asi next to Amnesia.exe (release)
 install = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 Release", depends-on = ["build-release"] }
 
 # Remove the mod from the game directory

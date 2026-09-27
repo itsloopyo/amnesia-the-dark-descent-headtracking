@@ -46,7 +46,8 @@ $env:AMNESIA_TDD_PATH = "D:\Games\Amnesia The Dark Descent"
 ### Manual Installation
 
 To place the files by hand, extract `AmnesiaHeadTracking-vX.Y.Z-nexus.zip` into
-the game folder, next to `Amnesia.exe`. It contains three files:
+the game folder, next to `Amnesia.exe`. It holds the mod and its loader, plus
+licence and readme files:
 
 - `wininet.dll` - the ASI loader. Amnesia imports `wininet.dll`, so that is the
   slot the loader goes into. If another mod already installed a loader under
@@ -256,9 +257,10 @@ Download the new release and run `install.cmd` again. `CameraUnlock.ini` is kept
 
 ## Uninstalling
 
-Run `uninstall.cmd`. This removes the mod files and leaves `CameraUnlock.ini`
-in place. The ASI loader is removed only if this mod's installer put it there.
-Use `uninstall.cmd /force` to remove it anyway.
+Run `uninstall.cmd`. This removes the mod files and leaves `CameraUnlock.ini`,
+and `HeadTracking.ini` from earlier versions, in place. The ASI loader is
+removed only if this mod's installer put it there. Use `uninstall.cmd /force`
+to remove it anyway.
 
 ## Building from Source
 
