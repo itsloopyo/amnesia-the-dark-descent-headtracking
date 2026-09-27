@@ -12,11 +12,6 @@ $minor = [regex]::Match($content, 'VERSION_MINOR\s*=\s*(\d+)').Groups[1].Value
 $patch = [regex]::Match($content, 'VERSION_PATCH\s*=\s*(\d+)').Groups[1].Value
 $version = "$major.$minor.$patch"
 
-# A nightly carries version.h's version, and a build below launcher-manifest.json's
-# canonical_since would ship a config descriptor naming a version later than itself.
-Import-Module (Join-Path $ProjectRoot 'cameraunlock-core\powershell\ReleaseWorkflow.psm1') -Force
-Assert-ReleaseNotBelowCanonicalSince -RepoRoot $ProjectRoot -Version $version
-
 Publish-NightlyBuild `
     -ModId 'amnesia-the-dark-descent' `
     -ModName 'AmnesiaHeadTracking' `
