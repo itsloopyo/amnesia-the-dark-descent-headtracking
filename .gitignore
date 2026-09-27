@@ -25,6 +25,7 @@ AGENTS.md
 CLAUDE.md
 *.mcp.json
 .mcp.json
+NEXUS_MODS.md
 
 # Logs
 *.log
