@@ -1,0 +1,37 @@
+# What the config differential test compiles, and where each file came from.
+# scripts/run-tests.ps1 fails when a listed file no longer has its hash.
+#
+# Newest published build: the dev pre-release, 0.0.0-nightly.20260905.4e78380 (tag dev, commit
+# 4e78380), pinned to cameraunlock-core 660b1f8. No v* release was published. That build seeded
+# no config through launcher-manifest.json (its loader.seed was empty; the seed added in ffa7b59
+# was never published) and never wrote a config file, so it has no first-run output.
+#
+# Oracle: copies of 'git show dev:<path>' and of cameraunlock-core 'git show 660b1f8:cpp/<path>'.
+# The oracle's hotkey registration is transcribed in oracle_hotkeys_adapter.cpp from the four
+# AddHotkey lines of dev:src/mod.cpp's Mod::RegisterHotkeys, which cannot be compiled apart from
+# the game hooks.
+d954a32c6074bb45fb5629436407845f0be97aabc675f3c4966688d7de0892de  tests/config_differential/oracle/src/config.cpp  dev:src/config.cpp
+b694b14d66ef5078a266f8fb4f986139626718b2c67eb3ac8671a2b72ca45c01  tests/config_differential/oracle/src/config.h  dev:src/config.h
+a7ffb44210ff59672fa97e8e5feaa2cb3e81938fcc0334a384c68bc371b3857a  tests/config_differential/oracle/core/include/cameraunlock/config/ini_reader.h  core 660b1f8:cpp/include/cameraunlock/config/ini_reader.h
+b24dceb8e25475aebc5a468a5c7362a4a4e64204d183d1408525345f32f547f5  tests/config_differential/oracle/core/include/cameraunlock/data/position_settings.h  core 660b1f8:cpp/include/cameraunlock/data/position_settings.h
+de519d9b49c949353c550b9dda347380cbbf131f6768378f8a9f5fd97678fea8  tests/config_differential/oracle/core/include/cameraunlock/input/chord_hotkeys.h  core 660b1f8:cpp/include/cameraunlock/input/chord_hotkeys.h
+43bdd2ef8554c78e5f440333463750c13b95110fe672b0b6e273244df9e7d169  tests/config_differential/oracle/core/include/cameraunlock/logging/file_log.h  core 660b1f8:cpp/include/cameraunlock/logging/file_log.h
+d7a905270933e3cb0c4c361d29d3fd701655498cbcd1875ea79d180468bdbe6a  tests/config_differential/oracle/core/include/cameraunlock/math/angle_utils.h  core 660b1f8:cpp/include/cameraunlock/math/angle_utils.h
+fc2146f8c585e5f610c7234e302f59de4945679cfa28ff479ca47477ec073f22  tests/config_differential/oracle/core/include/cameraunlock/math/smoothing_utils.h  core 660b1f8:cpp/include/cameraunlock/math/smoothing_utils.h
+e01515c2656aaf533bae4350dc45b702c3e3d4043935743dcc9bd5ea581fbe1c  tests/config_differential/oracle/core/src/config/ini_reader.cpp  core 660b1f8:cpp/src/config/ini_reader.cpp
+73c53c2baa06bbfebe8211f62678aa2b60cb95f604743d3686951ba56b87ea47  tests/config_differential/oracle/core/src/logging/file_log.cpp  core 660b1f8:cpp/src/logging/file_log.cpp
+#
+# The config the dev build's installer and Nexus ZIPs carried, config/HeadTracking.ini at 4e78380,
+# the only committed version up to that build.
+c3d1445f686104c21ba02f7ab76248dc8904059d12fcc9276dc7c842f12c5a88  tests/config_differential/data/shipped-4e78380.ini  4e78380:config/HeadTracking.ini
+#
+# The frozen import. Never edited once the conversion landed.
+f8c9845f1911504faf34a061b9168e6b1a84e1c1636ce297b9962df74d6cbd00  src/legacy_config/legacy_config.h  frozen import
+d4b6542136b76f0bd71e317641acac23127d6baa9b223f286f324f91923dfcff  src/legacy_config/legacy_config.cpp  frozen import
+#
+# The core sources the import compiles. IniReader is frozen in core and its two files equal
+# 660b1f8's, so the import reads a file with the helpers the dev build had. The default values
+# the dev build's Config took from core are written out in the frozen import. file_log is the
+# log the reader writes to, which decides no value.
+a7ffb44210ff59672fa97e8e5feaa2cb3e81938fcc0334a384c68bc371b3857a  cameraunlock-core/cpp/include/cameraunlock/config/ini_reader.h  core 660b1f8:cpp/include/cameraunlock/config/ini_reader.h
+e01515c2656aaf533bae4350dc45b702c3e3d4043935743dcc9bd5ea581fbe1c  cameraunlock-core/cpp/src/config/ini_reader.cpp  core 660b1f8:cpp/src/config/ini_reader.cpp
