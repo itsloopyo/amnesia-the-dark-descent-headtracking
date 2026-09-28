@@ -41,7 +41,9 @@ update-deps = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/update-d
 strip-loader = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/strip-loader-payload.ps1 -Path vendor/ultimate-asi-loader/dinput8.dll" }
 
 # The config differential test and the config tests, in their own tree (build-tests/).
-test = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1" }
+test-unit = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Suite unit" }
+test-differential = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -Suite differential" }
+test = { depends-on = ["test-unit", "test-differential"] }
 build-tests = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/run-tests.ps1 -BuildOnly" }
 
 # Rewrite config/HeadTracking.ini, the committed copy of the CameraUnlock.ini the mod creates at
@@ -54,7 +56,7 @@ render-config = { cmd = "build-tests/Debug/config_tests.exe --render-config conf
 validate-manifest = { cmd = "node cameraunlock-core/scripts/validate-manifest.mjs" }
 
 # Package release ZIPs
-package = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1", depends-on = ["build-release", "test"] }
+package = { cmd = "powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1", depends-on = ["build-release", "test-unit"] }
 
 # Clean build artifacts
 clean = { cmd = """
