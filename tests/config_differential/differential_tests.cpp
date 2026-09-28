@@ -17,9 +17,9 @@
 // record as dropped. A sensitivity or inversion the player set away from its shipped identity is
 // dropped (pose_shaping), a non-finite limit imports as its default (N2), a hotkey code outside
 // 0x01-0xFE imports as unbound (N1), and so does one on a Ctrl, Shift or Alt key alone (N3), each
-// keeping its Ctrl+Shift chord. A value the canonical row cannot hold has no approved rule, so the
-// owner defers that import and the session runs on what the import gave (kUnrepresentable). The
-// hotkeys fire as the dev build fired them apart from N3 (kFleetHotkeyRule).
+// keeping its Ctrl+Shift chord. A UDPPort outside 1-65535 or a finite limit outside 0 to 10, which
+// the dev build took, imports as the nearest end of the row's range (N4) and stays the player's.
+// The hotkeys fire as the dev build fired them apart from N3 (kFleetHotkeyRule).
 //
 // A row the player never changed from what the dev build ran on with no file follows Defaults.ini:
 // the import lists it in follows_defaults_ini and the migration writes it default, the tracking
@@ -92,12 +92,7 @@ const char* const kFleetHotkeyRule =
     "a hotkey code on a Ctrl, Shift or Alt key alone no longer fires (N3); every other press fires as before";
 
 // The dev build read the port and the four [Position] limits with no range check. The canonical
-// rows take a port of 1 to 65535 and limits of 0 to 10 metres. Core has no rule for a value outside
-// a concept's range, so the owner defers such a file: it stays as it is, the session runs on what
-// the import read, and nothing is saved.
-const char* const kUnrepresentable =
-    "[Network] UDPPort outside 1-65535, or a finite [Position] LimitX, LimitY, LimitZ or LimitZBack below 0 "
-    "or above 10, which the canonical rows cannot hold, so the import defers";
+// rows take a port of 1 to 65535 and limits of 0 to 10 metres, so a value outside is clamped (N4).
 
 constexpr float kMaxCanonicalLimit = 10.0f;
 
@@ -517,8 +512,7 @@ struct Tally {
     struct Run {
         int created = 0;
         int imported = 0;
-        int deferred = 0;
-        // Migrated files holding at least one default row.
+            // Migrated files holding at least one default row.
         int with_default_rows = 0;
         // Migrated files that differ from the committed file.
         int with_values = 0;
@@ -527,6 +521,7 @@ struct Tally {
     int with_non_finite_dropped = 0;
     int with_key_code_dropped = 0;
     int with_modifier_key_dropped = 0;
+    int with_out_of_range_clamped = 0;
     // Inputs that change a row from the dev build's default, and those among them that change the
     // mode.
     int touched = 0;
@@ -547,8 +542,9 @@ const std::set<Concept>& AllRows() {
     return all;
 }
 
-// The rows the player never changed: each reads as the dev build ran on with no file. One LimitY
-// gave both vertical rows, and [Position] Enabled gave the mode pair.
+// The rows the player never changed: each reads as the dev build ran on with no file, or is a
+// limit that is not finite (N2). One LimitY gave both vertical rows, and [Position] Enabled gave
+// the mode pair.
 std::set<Concept> UntouchedRows(const legacy::Config& l) {
     const legacy::Config d;
     std::set<Concept> u;
@@ -560,10 +556,11 @@ std::set<Concept> UntouchedRows(const legacy::Config& l) {
     row(l.positionEnabled == d.positionEnabled, {Concept::RotationEnabled, Concept::PositionEnabled});
     row(l.localSmoothing == d.localSmoothing, {Concept::LocalSmoothing});
     row(l.remoteSmoothing == d.remoteSmoothing, {Concept::RemoteSmoothing});
-    row(l.limitX == d.limitX, {Concept::PositionLimitX});
-    row(l.limitY == d.limitY, {Concept::PositionLimitY, Concept::PositionLimitYDown});
-    row(l.limitZ == d.limitZ, {Concept::PositionLimitZ});
-    row(l.limitZBack == d.limitZBack, {Concept::PositionLimitZBack});
+    const auto limit = [](float value, float shipped) { return !std::isfinite(value) || value == shipped; };
+    row(limit(l.limitX, d.limitX), {Concept::PositionLimitX});
+    row(limit(l.limitY, d.limitY), {Concept::PositionLimitY, Concept::PositionLimitYDown});
+    row(limit(l.limitZ, d.limitZ), {Concept::PositionLimitZ});
+    row(limit(l.limitZBack, d.limitZBack), {Concept::PositionLimitZBack});
     row(l.toggleKey == d.toggleKey, {Concept::ToggleKey});
     row(l.trackingModeKey == d.trackingModeKey, {Concept::CycleTrackingModeKey});
     return u;
@@ -577,13 +574,22 @@ std::string Names(const std::set<Concept>& rows) {
     return text.empty() ? "none" : text;
 }
 
-// The import's values with N2 applied: a non-finite limit runs as its default.
-legacy::Config WithN2(legacy::Config l) {
+bool OutOfLimitRange(float v) { return std::isfinite(v) && (v < 0.0f || v > kMaxCanonicalLimit); }
+
+bool OutOfPortRange(int port) { return port < 1 || port > 65535; }
+
+// The import's values with N2 and N4 applied: a non-finite limit runs as its default, and a port
+// or a limit outside its row's range as the nearest end of it.
+legacy::Config WithN2AndN4(legacy::Config l) {
     const legacy::Config d;
-    if (!std::isfinite(l.limitX)) l.limitX = d.limitX;
-    if (!std::isfinite(l.limitY)) l.limitY = d.limitY;
-    if (!std::isfinite(l.limitZ)) l.limitZ = d.limitZ;
-    if (!std::isfinite(l.limitZBack)) l.limitZBack = d.limitZBack;
+    const auto limit = [](float value, float fallback) {
+        return std::clamp(std::isfinite(value) ? value : fallback, 0.0f, kMaxCanonicalLimit);
+    };
+    l.limitX = limit(l.limitX, d.limitX);
+    l.limitY = limit(l.limitY, d.limitY);
+    l.limitZ = limit(l.limitZ, d.limitZ);
+    l.limitZBack = limit(l.limitZBack, d.limitZBack);
+    l.udpPort = std::clamp(l.udpPort, 1, 65535);
     return l;
 }
 
@@ -612,9 +618,9 @@ bool IsUnedited(const std::string& name) { return name == "empty file" || name.r
 
 // Every pose-shaping value the frozen reader read is listed in its place, folded where it holds
 // the identity the dev build shipped and dropped as PoseShaping where it does not; a non-finite
-// limit is dropped as NonFiniteNumber; a hotkey code outside 0x01-0xFE is dropped as
-// KeyCodeOutOfRange and one on a modifier key as ModifierKey; and nothing is dropped by any other
-// rule.
+// limit is dropped as NonFiniteNumber; a port or limit outside its row's range as
+// NumberOutOfRange; a hotkey code outside 0x01-0xFE is dropped as KeyCodeOutOfRange and one on a
+// modifier key as ModifierKey; and nothing is dropped by any other rule.
 void CheckDrops(const std::string& name, const legacy::Config& l, const ImportResult& imported, Tally& tally) {
     const legacy::Config shipped;
     struct Read {
@@ -662,6 +668,19 @@ void CheckDrops(const std::string& name, const legacy::Config& l, const ImportRe
     }
     if (anyNonFinite) ++tally.with_non_finite_dropped;
 
+    bool anyClamped = false;
+    for (const auto& [key, value] : limits) {
+        const bool listed = FindDrop(imported.dropped, DropRule::NumberOutOfRange, "Position", key) != nullptr;
+        Check(listed == OutOfLimitRange(value), name + ": [Position] " + key + " clamped does not match its value");
+        if (listed) anyClamped = true;
+    }
+    {
+        const bool listed = FindDrop(imported.dropped, DropRule::NumberOutOfRange, "Network", "UDPPort") != nullptr;
+        Check(listed == OutOfPortRange(l.udpPort), name + ": [Network] UDPPort clamped does not match its value");
+        if (listed) anyClamped = true;
+    }
+    if (anyClamped) ++tally.with_out_of_range_clamped;
+
     const std::pair<const char*, int> codes[] = {{"ToggleKey", l.toggleKey}, {"TrackingModeKey", l.trackingModeKey}};
     bool anyCode = false;
     bool anyModifier = false;
@@ -678,17 +697,19 @@ void CheckDrops(const std::string& name, const legacy::Config& l, const ImportRe
 
     for (const DroppedValue& d : imported.dropped) {
         Check(d.rule == DropRule::PoseShaping || d.rule == DropRule::NonFiniteNumber ||
-                  d.rule == DropRule::KeyCodeOutOfRange || d.rule == DropRule::ModifierKey,
+                  d.rule == DropRule::KeyCodeOutOfRange || d.rule == DropRule::ModifierKey ||
+                  d.rule == DropRule::NumberOutOfRange,
               name + ": the import drops [" + d.section + "] " + d.key + " by a rule this map never applies");
     }
 }
 
 // The settings the mod starts on after the migration against the ones the frozen reader's build
 // started on, with the approved changes applied: identity pose shaping (CheckDrops holds the import
-// to recording every value it leaves out), N2 on the limits, and the hotkeys as kFleetHotkeyRule
+// to recording every value it leaves out), N2 on the limits, N4 on the port and the limits, and
+// the hotkeys as kFleetHotkeyRule
 // has them. The dev build applied its one LimitY both ways.
 std::vector<std::string> StartupDifferences(const legacy::Config& raw, const Config& m, Tally& tally) {
-    const legacy::Config l = WithN2(raw);
+    const legacy::Config l = WithN2AndN4(raw);
     std::vector<std::string> d;
     if (m.enable_on_startup != l.autoEnable) d.push_back("EnableOnStartup");
     if (m.udp_port != l.udpPort) d.push_back("UdpPort");
@@ -725,13 +746,6 @@ std::vector<std::string> StartupDifferences(const legacy::Config& raw, const Con
     }
     if (before != rule) ++tally.with_hotkey_rule_difference;
     return d;
-}
-
-bool OutOfLimitRange(float v) { return std::isfinite(v) && (v < 0.0f || v > kMaxCanonicalLimit); }
-
-bool Unrepresentable(const legacy::Config& l) {
-    return l.udpPort < 1 || l.udpPort > 65535 || OutOfLimitRange(l.limitX) || OutOfLimitRange(l.limitY) ||
-           OutOfLimitRange(l.limitZ) || OutOfLimitRange(l.limitZBack);
 }
 
 // Every field the table binds, as the canonical renderer writes it, so two Configs compare whole.
@@ -788,21 +802,9 @@ void Comparison2(Scratch& scratch, const Input& input, const ImportRun& import, 
                 : OverAlteredDefaults(import.config, std::set<Concept>(mapped->follows_defaults_ini.begin(),
                                                                        mapped->follows_defaults_ini.end()));
 
-    // Imported or deferred, the session runs on the settings the load hands back.
     {
         const std::vector<std::string> d = StartupDifferences(expected, loaded.config, tally);
         Check(d.empty(), name + ": comparison 2: " + Join(d));
-    }
-
-    if (Unrepresentable(import.config)) {
-        // Deferred: nothing is written.
-        ++run.deferred;
-        Check(loaded.status == ConfigLoadStatus::Deferred,
-              name + ": " + kUnrepresentable + ", but the load is " + cfg::ConfigLoadStatusName(loaded.status));
-        Check(after == Listing{{kFileName, *input.bytes}}, name + ": a deferred import created CameraUnlock.ini or another file");
-        Check(loaded.reason.find("cannot be converted") != std::string::npos,
-              name + ": the player is not told which value stops the import: " + loaded.reason);
-        return;
     }
 
     ++run.imported;
@@ -907,6 +909,13 @@ std::vector<Input> Inputs() {
     for (const char* line : {"LimitX=nan", "LimitY=inf", "LimitZ=-inf", "LimitZBack=nan"}) {
         inputs.push_back({std::string("non-finite limit: ") + line, std::string("[Position]\r\n") + line + "\r\n"});
     }
+    // N4: a port or a limit outside its row's range, and the ends themselves, which are not clamped.
+    for (const char* line : {"UDPPort=0", "UDPPort=70000", "UDPPort=1", "UDPPort=65535"}) {
+        inputs.push_back({std::string("port: ") + line, std::string("[Network]\r\n") + line + "\r\n"});
+    }
+    for (const char* line : {"LimitX=25", "LimitY=-0.5", "LimitZ=10", "LimitZBack=1000", "LimitX=0"}) {
+        inputs.push_back({std::string("limit: ") + line, std::string("[Position]\r\n") + line + "\r\n"});
+    }
     for (auto& m : GenerateIniMutations(Data(kShipped), legacy::ReadKeys(), MutationKeys())) {
         inputs.push_back({std::string("corpus over ") + kShipped + ": " + m.name, std::move(m.bytes)});
     }
@@ -974,9 +983,8 @@ int main() {
         for (const auto& [over, run] : {std::pair<const char*, const Tally::Run*>{"at the built-in values", &tally.builtin},
                                         std::pair<const char*, const Tally::Run*>{"changed", &tally.altered}}) {
             std::printf("  over Defaults.ini %s: %d created, %d imported (%d holding a default row, %d differing from "
-                        "the committed file), %d deferred\n",
-                        over, run->created, run->imported, run->with_default_rows, run->with_values, run->deferred);
-            Check(run->deferred > 0, std::string("no input is deferred over ") + over);
+                        "the committed file)\n",
+                        over, run->created, run->imported, run->with_default_rows, run->with_values);
             Check(run->with_default_rows > 0, std::string("no import writes default over ") + over);
             Check(run->with_values > 0, std::string("no import writes a value over ") + over);
         }
@@ -989,9 +997,10 @@ int main() {
                     tally.mode_touched);
         std::printf("  %d loads whose hotkeys differ from the dev build: %s\n", tally.with_hotkey_rule_difference,
                     kFleetHotkeyRule);
-        std::printf("  deferred: %s\n", kUnrepresentable);
+        std::printf("  %d with a port or limit outside its range clamped (N4)\n", tally.with_out_of_range_clamped);
         Check(tally.with_pose_shaping_dropped > 0, "no input drops a changed pose-shaping value");
         Check(tally.with_non_finite_dropped > 0, "no input drops a non-finite limit");
+        Check(tally.with_out_of_range_clamped > 0, "no input clamps a port or a limit");
         Check(tally.with_key_code_dropped > 0, "no input drops an out-of-range hotkey code");
         Check(tally.with_modifier_key_dropped > 0, "no input drops a hotkey on a modifier key");
         Check(tally.touched > 0 && tally.mode_touched > 0,

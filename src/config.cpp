@@ -16,6 +16,7 @@ namespace {
 
 using cameraunlock::config::DroppedValue;
 using cameraunlock::config::ImportResult;
+using cameraunlock::config::LegacyClampToRange;
 using cameraunlock::config::LegacyFiniteOrDefault;
 using cameraunlock::config::LegacyFollowsDefaultsIni;
 using cameraunlock::config::LegacyInput;
@@ -45,9 +46,8 @@ ImportResult Import(const LegacyInput& input, Config& out) {
     std::vector<PoseShapingValue> shaping;
 
     // The dev build read the port with no range check and bound static_cast<uint16_t> of it. A
-    // value outside 1-65535 has no canonical form, so the owner defers such a file and the session
-    // runs on this value as the old build did.
-    out.udp_port = c.udpPort;
+    // value outside 1-65535 imports as the nearest end of that range (N4).
+    out.udp_port = LegacyClampToRange<Concept::UdpPort>(c.udpPort, "Network", "UDPPort", dropped);
     out.enable_on_startup = c.autoEnable;
 
     // [Position] Enabled chose only the startup mode: the cycle key reached every mode either way.
@@ -63,15 +63,23 @@ ImportResult Import(const LegacyInput& input, Config& out) {
     out.remote_smoothing = c.remoteSmoothing;
     out.position.remote_smoothing = c.remoteSmoothing;
 
-    // The limits were read with no check at all. A non-finite one imports as its default (N2); a
-    // negative one has no canonical form and defers the import. The old file had one vertical
+    // The limits were read with no check at all. A non-finite one imports as its default (N2), and
+    // one outside 0 to 10 as the nearest end of that range (N4). The old file had one vertical
     // limit, which the old runtime applied both ways.
-    out.position.limit_x = LegacyFiniteOrDefault(c.limitX, shipped.limitX, "Position", "LimitX", dropped);
-    out.position.limit_y = LegacyFiniteOrDefault(c.limitY, shipped.limitY, "Position", "LimitY", dropped);
+    using LimitY = cameraunlock::config::schema::ConceptTraits<Concept::PositionLimitY>;
+    using LimitYDown = cameraunlock::config::schema::ConceptTraits<Concept::PositionLimitYDown>;
+    static_assert(LimitY::kMin == LimitYDown::kMin && LimitY::kMax == LimitYDown::kMax,
+                  "LimitY fills both vertical rows, so they take one range");
+    out.position.limit_x = LegacyClampToRange<Concept::PositionLimitX>(
+        LegacyFiniteOrDefault(c.limitX, shipped.limitX, "Position", "LimitX", dropped), "Position", "LimitX", dropped);
+    out.position.limit_y = LegacyClampToRange<Concept::PositionLimitY>(
+        LegacyFiniteOrDefault(c.limitY, shipped.limitY, "Position", "LimitY", dropped), "Position", "LimitY", dropped);
     out.position.limit_y_down = out.position.limit_y;
-    out.position.limit_z = LegacyFiniteOrDefault(c.limitZ, shipped.limitZ, "Position", "LimitZ", dropped);
-    out.position.limit_z_back =
-        LegacyFiniteOrDefault(c.limitZBack, shipped.limitZBack, "Position", "LimitZBack", dropped);
+    out.position.limit_z = LegacyClampToRange<Concept::PositionLimitZ>(
+        LegacyFiniteOrDefault(c.limitZ, shipped.limitZ, "Position", "LimitZ", dropped), "Position", "LimitZ", dropped);
+    out.position.limit_z_back = LegacyClampToRange<Concept::PositionLimitZBack>(
+        LegacyFiniteOrDefault(c.limitZBack, shipped.limitZBack, "Position", "LimitZBack", dropped), "Position",
+        "LimitZBack", dropped);
 
     // Every sensitivity and inversion shipped at identity, so nothing folds and a value the player
     // changed is dropped.
@@ -92,7 +100,9 @@ ImportResult Import(const LegacyInput& input, Config& out) {
     out.cycle_tracking_mode_key_name = KeyList(c.trackingModeKey, 'G', "TrackingModeKey", dropped);
 
     // A row still at what the dev build ran on with no file is no player's choice, so it follows
-    // Defaults.ini. The chords were fixed in code, so each hotkey's code decides alone.
+    // Defaults.ini. The chords were fixed in code, so each hotkey's code decides alone. Each value
+    // is compared as read, so a limit that is not finite follows Defaults.ini (N2) and one N4
+    // clamped is the player's.
     LegacyFollowsDefaultsIni follows;
     follows.Setting(Concept::UdpPort, c.udpPort, shipped.udpPort);
     follows.Setting(Concept::EnableOnStartup, c.autoEnable, shipped.autoEnable);
