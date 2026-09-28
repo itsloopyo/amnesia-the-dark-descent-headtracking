@@ -97,9 +97,11 @@ foreach ($doc in @("README.md", "LICENSE", "CHANGELOG.md", "THIRD-PARTY-NOTICES.
 # MinHook + HDE are BSD-2-Clause and are compiled into the .asi, so their
 # notice must ship with the binary. THIRD-PARTY-NOTICES.md reproduces it, and
 # the upstream file goes alongside verbatim.
+$ghLicensesDir = Join-Path $ghStaging "licenses"
+New-Item -ItemType Directory -Path $ghLicensesDir -Force | Out-Null
 Copy-Item (Join-Path $projectDir "extern\minhook\LICENSE.txt") `
-          -Destination (Join-Path $ghStaging "LICENSE-MinHook.txt") -Force
-Write-Host "  LICENSE-MinHook.txt" -ForegroundColor Green
+          -Destination (Join-Path $ghLicensesDir "minhook-LICENSE.txt") -Force
+Write-Host "  licenses/minhook-LICENSE.txt" -ForegroundColor Green
 
 Copy-SharedBundle -StagingDir $ghStaging -CoreRoot (Join-Path $projectDir 'cameraunlock-core')
 
